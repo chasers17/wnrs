@@ -16,51 +16,38 @@ import {
   titleStyles,
 } from "./styles/app.css";
 
-function shuffle<T>(array: T[]) {
-  let currentIndex = array.length;
-  let temporaryValue;
-  let randomIndex;
+const FINAL_MESSAGE = "You have finished this level!";
 
-  // While there remain elements to shuffle...
-  while (0 !== currentIndex) {
-    // Pick a remaining element...
-    randomIndex = Math.floor(Math.random() * currentIndex);
-    currentIndex -= 1;
+type LevelKey = "levelOne" | "levelTwo" | "levelThree";
 
-    // And swap it with the current element.
-    temporaryValue = array[currentIndex];
-    array[currentIndex] = array[randomIndex];
-    array[randomIndex] = temporaryValue;
+function shuffleDeck(cards: string[]) {
+  // Deduplicate while preserving unique prompts, then shuffle a copy.
+  const copy = Array.from(new Set(cards));
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
   }
-
-  return array;
+  return copy;
 }
 
 function App() {
-  const levels = {
-    levelOne: shuffle(levelOne),
-    levelTwo: shuffle(levelTwo),
-    levelThree: shuffle(levelThree),
-  };
+  const [decks, setDecks] = React.useState<Record<LevelKey, string[]>>(() => ({
+    levelOne: shuffleDeck(levelOne),
+    levelTwo: shuffleDeck(levelTwo),
+    levelThree: shuffleDeck(levelThree),
+  }));
 
-  const [gameState] = React.useState(levels);
-  const [currLevel, setLevel] = React.useState(Object.keys(levels)[0] as keyof typeof levels);
-  const [currCard, setCurrCard] = React.useState(levels[currLevel][0]);
+  const [currLevel, setLevel] = React.useState<LevelKey>("levelOne");
+  const [currCard, setCurrCard] = React.useState<string>(() => decks.levelOne[0] ?? FINAL_MESSAGE);
   const [cardHistory, setCardHistory] = React.useState<string[]>([]);
 
-  type levelKey = keyof typeof levels;
-
-  function handleChangeLevel(newLevel: levelKey) {
+  function handleChangeLevel(newLevel: LevelKey) {
     setLevel(newLevel);
-    if (gameState[newLevel].length === 1) {
-      const finalMessage = "You have finished this level!";
-      setCurrCard(finalMessage);
-    } else {
-      setCurrCard(gameState[newLevel][0]);
-    }
+    const remaining = decks[newLevel];
+    setCurrCard(remaining.length > 0 ? remaining[0] : FINAL_MESSAGE);
   }
 
-  const buttons = (Object.keys(levels) as levelKey[]).map((level) => (
+  const buttons = (Object.keys(decks) as LevelKey[]).map((level) => (
     <button
       className={clsx(levelButtonStyles, { [selectedLevelStyles]: level === currLevel })}
       onClick={() => handleChangeLevel(level)}
@@ -71,21 +58,16 @@ function App() {
   ));
 
   function handleNextCard() {
-    const finalMessage = "You have finished this level!";
-    if (gameState[currLevel].length === 1) {
-      if (currCard === finalMessage) {
-        return;
-      } else {
-        const tempHistory = [currCard, ...cardHistory];
-        setCardHistory(tempHistory);
-        setCurrCard(finalMessage);
-      }
-    } else {
-      const tempHistory = [currCard, ...cardHistory];
-      setCardHistory(tempHistory);
-      gameState[currLevel].shift();
-      setCurrCard(gameState[currLevel][0]);
+    const remaining = decks[currLevel];
+    if (remaining.length === 0 || currCard === FINAL_MESSAGE) {
+      setCurrCard(FINAL_MESSAGE);
+      return;
     }
+
+    const [current, ...rest] = remaining;
+    setCardHistory((prev) => [current, ...prev]);
+    setDecks((prev) => ({ ...prev, [currLevel]: rest }));
+    setCurrCard(rest.length > 0 ? rest[0] : FINAL_MESSAGE);
   }
 
   return (
